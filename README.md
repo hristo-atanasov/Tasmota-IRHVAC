@@ -148,14 +148,16 @@ More info about parts needed and discussion about it: [IN THIS HA COMMUNITY THRE
 
 The bundled card keeps temperature, fan, and swing controls together with the HVAC
 mode buttons. Tap a mode to select it immediately. **Hold a mode for 550 ms** to
-open its timer: power schedules **Off**, the water drop schedules **Dry**, and the
+open its timer modal: power schedules **Off**, the water drop schedules **Dry**, and the
 snowflake schedules **Cool**. Right-click or focus a mode and press **Shift+Enter**
-(or Shift+Space) to open the same controls. Escape closes the timer panel.
+(or Shift+Space) to open the same controls. Escape closes the timer modal.
 
 Choose 1, 5, 10, 15, 30, or 60 minutes, or enter a whole number from 1 to 1440,
-then press **Start timer**. Opening the panel does not change the current mode.
+then press **Start timer**. The centered modal dims the dashboard and keeps
+keyboard focus inside it. Escape, the close button, or clicking the backdrop closes
+it. Opening the modal does not change the current mode.
 There is one pending timer per AC; starting another replaces it. The active timer
-appears inside the card and can be reopened to cancel it.
+appears inside the card and can be reopened to cancel it. The card keeps its normal size while the modal is open.
 
 1. Install/update this integration and restart Home Assistant.
 2. In dashboard Resources, add `/tasmota_irhvac/tasmota-irhvac-card.js` as a
@@ -190,6 +192,8 @@ entity and mocked service calls; these screenshots do not operate a real AC.
 | Off timer | Dry timer | Cool timer |
 | --- | --- | --- |
 | ![Power long press opens Off timer](images/mode-timers/off-timer.png) | ![Water drop long press opens Dry timer](images/mode-timers/dry-timer.png) | ![Snowflake long press opens Cool timer](images/mode-timers/cool-timer.png) |
+
+![Off timer modal on a narrow mobile screen](images/mode-timers/mobile-off-timer.png)
 
 ![An active mode timer inside the card](images/mode-timers/active-timer.png)
 

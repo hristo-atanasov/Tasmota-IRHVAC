@@ -19,6 +19,7 @@ class TasmotaIrhvacCard extends HTMLElement {
   setConfig(config) {
     if (!config.entity?.startsWith('climate.')) throw new Error('A climate entity is required');
     this._cancelPress();
+    this.shadowRoot.querySelector('dialog')?.close();
     this._config = {...config};
     this._generation = (this._generation || 0) + 1;
     this._selected = null;
@@ -41,13 +42,23 @@ class TasmotaIrhvacCard extends HTMLElement {
         button:disabled{opacity:.45;cursor:default}
         .mode{min-width:48px;min-height:48px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
         .status{display:block;width:calc(100% - 32px);margin:0 16px 16px;text-align:center;font-size:14px}
-        .panel{padding:16px;border-top:1px solid var(--divider-color,#ddd)}
-        .heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
-        h3{margin:0;font-size:18px}p{color:var(--secondary-text-color);font-size:14px;margin:8px 0 16px}
-        .presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-        .custom{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-        input{width:78px;padding:10px;border:1px solid var(--divider-color,#aaa);border-radius:8px;background:var(--card-background-color,#fff)}
-        .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+        .panel{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 48px);margin:auto;padding:24px;border:1px solid var(--divider-color,#424246);border-radius:24px;color:var(--primary-text-color,#e3e3e3);background:color-mix(in srgb,var(--card-background-color,#1c1c1e) 94%,var(--primary-text-color,#e3e3e3) 6%);box-shadow:0 24px 80px #0008;overflow:auto}
+        .panel::backdrop{background:#000a;backdrop-filter:blur(4px)}
+        .heading{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+        .timer-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--secondary-background-color,#303034);color:var(--primary-color,#03a9f4)}
+        .heading .close{margin-left:auto;width:36px;height:36px;padding:0;background:transparent;font-size:20px}
+        h3:focus{outline:none}
+        h3{margin:0;font-size:20px;font-weight:600}p{color:var(--secondary-text-color);font-size:14px;line-height:1.5;margin:0 0 24px}
+        .presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:24px}
+        .presets button{min-height:48px;padding:10px 8px;border:1px solid transparent;border-radius:14px;font-size:15px}
+        .presets button[aria-pressed=true]{border-color:var(--primary-color,#03a9f4);font-weight:600}
+        .custom{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:14px;color:var(--secondary-text-color)}
+        .duration-field{display:flex;align-items:center;gap:10px;border:1px solid var(--divider-color,#555);border-radius:12px;padding:0 14px;background:var(--card-background-color,#1c1c1e)}
+        .duration-field span{font-size:14px;color:var(--secondary-text-color)}
+        input{box-sizing:border-box;width:74px;min-height:48px;padding:10px 0;border:0;background:transparent;font-size:16px}
+        .actions{display:flex;flex-direction:column-reverse;gap:10px;margin-top:24px}
+        .actions button{min-height:48px;border-radius:14px;font-weight:600}
+        .actions .cancel{background:transparent;color:var(--secondary-text-color)}
         .primary{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff)}
         .error{color:var(--error-color,#db4437);margin:12px 0 0}
         [hidden]{display:none!important}
@@ -56,21 +67,37 @@ class TasmotaIrhvacCard extends HTMLElement {
         <div class="thermostat"></div>
         <div class="modes" role="group" aria-label="HVAC modes. Hold a mode to schedule it."></div>
         <button class="status" hidden></button>
-        <section class="panel" role="dialog" aria-labelledby="timer-heading" hidden>
-          <div class="heading"><h3 id="timer-heading"></h3><button class="close" aria-label="Close timer">✕</button></div>
-          <p class="description"></p>
+        <dialog class="panel" aria-labelledby="timer-heading" aria-describedby="timer-description">
+          <div class="heading"><span class="timer-icon"><ha-icon icon="mdi:timer-outline"></ha-icon></span><h3 id="timer-heading" tabindex="-1"></h3><button class="close" aria-label="Close timer">✕</button></div>
+          <p class="description" id="timer-description"></p>
           <div class="presets" role="group" aria-label="Timer duration"></div>
-          <label class="custom">Minutes <input type="number" min="1" max="1440" step="1" value="30" required></label>
+          <label class="custom">Custom duration <span class="duration-field"><input aria-label="Timer duration in minutes" type="number" min="1" max="1440" step="1" value="30" required><span>min</span></span></label>
           <div class="actions"><button class="cancel">Cancel timer</button><button class="primary start">Start timer</button></div>
           <p class="error" role="alert" hidden></p>
-        </section>
+        </dialog>
       </ha-card>`;
     const $ = s => this.shadowRoot.querySelector(s);
     $('.close').onclick = () => this._close();
     $('.status').onclick = () => this._open(this._state()?.attributes.mode_timer?.hvac_mode);
     $('.start').onclick = () => this._start();
     $('.cancel').onclick = () => this._service('cancel_mode_timer', {});
-    $('.panel').onkeydown = e => {if (e.key === 'Escape') {e.preventDefault(); this._close();}};
+    $('.panel').oncancel = e => {e.preventDefault(); this._close();};
+    $('.panel').onkeydown = e => {
+      if (e.key !== 'Tab') return;
+      const controls = [...$('.panel').querySelectorAll('button:not([disabled]),input:not([disabled])')]
+        .filter(el => el.getClientRects().length > 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      const active = this.shadowRoot.activeElement;
+      if ((e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    $('.panel').onclick = e => {
+      if (e.target !== $('.panel')) return;
+      const rect = e.target.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) this._close();
+    };
     for (const minutes of [1, 5, 10, 15, 30, 60]) {
       const button = document.createElement('button');
       button.textContent = `${minutes} min`;
@@ -173,16 +200,16 @@ class TasmotaIrhvacCard extends HTMLElement {
     this._selected = mode;
     this._error('');
     const panel = this.shadowRoot.querySelector('.panel');
-    panel.hidden = false;
+    if (!panel.open) panel.showModal();
     this._updatePanel();
     this._updatePresets();
-    this.shadowRoot.querySelector('.close').focus({preventScroll: true});
+    this.shadowRoot.querySelector('h3').focus({preventScroll: true});
   }
 
   _close() {
     const mode = this._selected;
     this._selected = null;
-    this.shadowRoot.querySelector('.panel').hidden = true;
+    this.shadowRoot.querySelector('.panel').close();
     this.shadowRoot.querySelector(`.mode[data-mode="${mode}"]`)?.focus({preventScroll: true});
   }
 
@@ -241,8 +268,8 @@ class TasmotaIrhvacCard extends HTMLElement {
   }
 
   connectedCallback() {this._tick = setInterval(() => this._updateStatus(), 15000);}
-  disconnectedCallback() {clearInterval(this._tick); this._cancelPress();}
-  getCardSize() {return this._selected ? 9 : 6;}
+  disconnectedCallback() {clearInterval(this._tick); this._cancelPress(); this.shadowRoot.querySelector('dialog')?.close();}
+  getCardSize() {return 6;}
   static getStubConfig(hass) {
     return {entity: Object.keys(hass.states).find(id => id.startsWith('climate.')) || ''};
   }
