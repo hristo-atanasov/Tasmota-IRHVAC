@@ -254,3 +254,33 @@ set_swingh:
           options:
             - StoreOnly
             - SendStore
+
+# Timers run in Home Assistant, independently of the dashboard browser.
+schedule_mode:
+  name: Schedule HVAC mode
+  description: Switch to a mode after a delay. Replaces the entity's pending timer.
+  target:
+    entity:
+      integration: tasmota_irhvac
+      domain: climate
+  fields:
+    hvac_mode:
+      required: true
+      selector:
+        select:
+          options: ["off", "cool", "dry", "heat", "heat_cool", "auto", "fan_only"]
+    minutes:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+cancel_mode_timer:
+  name: Cancel mode timer
+  description: Cancel the pending timer without changing the current mode.
+  target:
+    entity:
+      integration: tasmota_irhvac
+      domain: climate

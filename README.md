@@ -143,3 +143,64 @@ type: vertical-stack
 ```
 
 More info about parts needed and discussion about it: [IN THIS HA COMMUNITY THREAD](https://community.home-assistant.io/t/tasmota-mqtt-irhvac-controler/162915/31)
+
+## Optional thermostat card with mode timers
+
+The bundled card keeps temperature, fan, and swing controls together with the HVAC
+mode buttons. Tap a mode to select it immediately. **Hold a mode for 550 ms** to
+open its timer: power schedules **Off**, the water drop schedules **Dry**, and the
+snowflake schedules **Cool**. Right-click or focus a mode and press **Shift+Enter**
+(or Shift+Space) to open the same controls. Escape closes the timer panel.
+
+Choose 1, 5, 10, 15, 30, or 60 minutes, or enter a whole number from 1 to 1440,
+then press **Start timer**. Opening the panel does not change the current mode.
+There is one pending timer per AC; starting another replaces it. The active timer
+appears inside the card and can be reopened to cancel it.
+
+1. Install/update this integration and restart Home Assistant.
+2. In dashboard Resources, add `/tasmota_irhvac/tasmota-irhvac-card.js` as a
+   **JavaScript module**. When updating the card, append a version query string
+   (for example `?v=2`) and reload the dashboard.
+3. Add a manual card:
+
+   ```yaml
+   type: custom:tasmota-irhvac-card
+   entity: climate.living_room_ac
+   name: Living room AC
+   ```
+
+Timers execute in **Home Assistant**, so the dashboard can be closed. Future
+deadlines are restored after a restart. Deadlines missed while Home Assistant was
+stopped are discarded rather than replayed. An unavailable device or failed IR
+send is logged once and is not retried. Successful sending cannot confirm that an
+IR-only AC physically received the command. Manual mode changes leave a pending
+timer intact; cancel it explicitly if it is no longer wanted.
+
+The timer services are `tasmota_irhvac.schedule_mode` (`entity_id`, `hvac_mode`,
+`minutes`) and `tasmota_irhvac.cancel_mode_timer` (`entity_id`). The climate entity's
+`mode_timer` attribute contains the pending mode and UTC `ends_at` timestamp, or
+`null` when idle. These services do not use the AC protocol's vendor-specific
+`Sleep` setting.
+
+### Screenshots
+
+Rendered using Home Assistant's actual thermostat component with a sample climate
+entity and mocked service calls; these screenshots do not operate a real AC.
+
+| Off timer | Dry timer | Cool timer |
+| --- | --- | --- |
+| ![Power long press opens Off timer](images/mode-timers/off-timer.png) | ![Water drop long press opens Dry timer](images/mode-timers/dry-timer.png) | ![Snowflake long press opens Cool timer](images/mode-timers/cool-timer.png) |
+
+![An active mode timer inside the card](images/mode-timers/active-timer.png)
+
+### Testing timers
+
+In a Python environment with Home Assistant installed, run
+`python -m unittest discover -s tests -v`. Tests mock storage, the scheduler, and
+climate commands; they do not connect to MQTT or control hardware.
+
+For frontend verification: tap each supported icon; hold each icon and verify no
+immediate mode command is sent; test preset/custom durations, replacement,
+cancellation, Shift+Enter, Escape, invalid duration, unavailable entities, and
+service errors. Dragging more than 10 pixels cancels a pending hold so scrolling
+does not open the timer.

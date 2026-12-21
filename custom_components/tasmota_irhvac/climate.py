@@ -67,6 +67,8 @@ from homeassistant.helpers import event as ha_event
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from .mode_timer import ModeTimer
+
 from .const import (
     ATTR_BEEP,
     ATTR_CLEAN,
@@ -363,6 +365,14 @@ SERVICE_SCHEMA_SET_SWINGH = IRHVAC_SERVICE_SCHEMA.extend(
 )
 
 SERVICE_TO_METHOD = {
+    "schedule_mode": {
+        "method": "async_schedule_mode",
+        "schema": IRHVAC_SERVICE_SCHEMA.extend({
+            vol.Required("hvac_mode"): vol.In([mode.value for mode in HVACMode]),
+            vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
+        }),
+    },
+    "cancel_mode_timer": {"method": "async_cancel_mode_timer"},
     SERVICE_ECONO_MODE: {
         "method": "async_set_econo",
         "schema": SERVICE_SCHEMA_ECONO_MODE,
@@ -481,6 +491,7 @@ class TasmotaIrhvac(RestoreEntity, ClimateEntity):
         config,
     ):
         """Initialize the thermostat."""
+        self._mode_timer = None
         self.topic = config.get(CONF_COMMAND_TOPIC)
         self.hass = hass
         self._vendor = vendor
@@ -698,6 +709,17 @@ class TasmotaIrhvac(RestoreEntity, ClimateEntity):
         if self._power_sensor:
             regist_track_state_change_event(self._power_sensor)
 
+        self._mode_timer = ModeTimer(self)
+        await self._mode_timer.async_restore()
+
+    async def async_schedule_mode(self, hvac_mode, minutes):
+        """Schedule a future mode change without changing mode immediately."""
+        await self._mode_timer.async_start(hvac_mode, minutes)
+
+    async def async_cancel_mode_timer(self):
+        """Cancel the pending mode change."""
+        await self._mode_timer.async_cancel()
+
     async def _subscribe_topics(self):
         """(Re)Subscribe to topics."""
 
@@ -868,6 +890,9 @@ class TasmotaIrhvac(RestoreEntity, ClimateEntity):
 
     async def async_will_remove_from_hass(self):
         """Unsubscribe when removed."""
+        if self._mode_timer is not None:
+            self._mode_timer.close()
+        await super().async_will_remove_from_hass()
         for unsubscribe in self._unsubscribes:
             unsubscribe()
 
@@ -901,7 +926,8 @@ class TasmotaIrhvac(RestoreEntity, ClimateEntity):
     def extra_state_attributes(self):
         """Return the state attributes of the device."""
         return {
-            attr: getattr(self, "_" + prop) for attr, prop in ATTRIBUTES_IRHVAC.items()
+            **{attr: getattr(self, "_" + prop) for attr, prop in ATTRIBUTES_IRHVAC.items()},
+            "mode_timer": self._mode_timer.pending if self._mode_timer else None,
         }
 
     @property
