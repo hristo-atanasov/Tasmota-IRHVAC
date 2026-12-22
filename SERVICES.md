@@ -186,3 +186,31 @@ switch:
             entity_id: climate.kitchen_ac
             sleep: '0'
 ```
+
+## Duration timers
+
+Start a supported HVAC mode now and turn off after 1–1440 whole minutes. Passing
+`off` only sets a shutdown deadline and leaves the current mode unchanged.
+Starting another timer replaces the existing one. No delayed-start action is used.
+
+```yaml
+action: tasmota_irhvac.start_mode_timer
+target:
+  entity_id: climate.living_room_ac
+data:
+  hvac_mode: cool
+  minutes: 30
+```
+
+For shutdown only, use `hvac_mode: "off"`. Cancel automatic shutdown without
+changing the current mode:
+
+```yaml
+action: tasmota_irhvac.cancel_mode_timer
+target:
+  entity_id: climate.living_room_ac
+```
+
+Future off deadlines survive restarts without restarting the selected mode.
+Missed deadlines are discarded. A failed initial send keeps the off deadline;
+expiry failures are logged without retries. See the README for the duration modal.

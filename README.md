@@ -143,3 +143,78 @@ type: vertical-stack
 ```
 
 More info about parts needed and discussion about it: [IN THIS HA COMMUNITY THREAD](https://community.home-assistant.io/t/tasmota-mqtt-irhvac-controler/162915/31)
+
+## Optional thermostat card with duration timers
+
+Tap a mode icon to select it immediately. Hold an icon for 550 ms to open a
+centered timer modal:
+
+- **Snowflake — Cool for…:** start cooling now, then turn off when the timer ends.
+- **Water drop — Dry for…:** start dry mode now, then turn off when the timer ends.
+- **Power — Turn off in…:** keep the current mode and turn off after the duration.
+
+Choose 1, 5, 10, 15, 30, or 60 minutes, or enter a whole number from 1 to 1440.
+Only pressing **Start cooling**, **Start drying**, or **Set off timer** applies the action;
+opening or closing the modal does not operate the AC. Other supported modes use
+the same run-for behavior. There are no delayed-start controls.
+
+The modal dims the dashboard, traps keyboard focus, and fits narrow mobile screens
+without stretching the card. Right-click or Shift+Enter/Space opens it too. Escape,
+the close button, or a backdrop click dismisses it. Moving more than 10 pixels
+cancels a pending hold, so scrolling does not open the timer.
+
+The active countdown appears inside the thermostat card. Tap it to reopen the
+matching duration modal. **Cancel off timer** cancels automatic shutdown and
+leaves the current HVAC mode running. Starting a new timer replaces the previous
+one; manually changing mode leaves its off deadline intact.
+
+1. Install/update this integration and restart Home Assistant.
+2. Add `/tasmota_irhvac/tasmota-irhvac-card.js` to dashboard Resources as a
+   **JavaScript module**. On updates, append a version query (for example `?v=3`)
+   and reload the dashboard.
+3. Add a manual card:
+
+   ```yaml
+   type: custom:tasmota-irhvac-card
+   entity: climate.living_room_ac
+   name: Living room AC
+   ```
+
+Timers run in **Home Assistant**, independently of the browser. Future off
+deadlines survive restarts; the AC mode is not restarted during restoration.
+Deadlines missed while Home Assistant was stopped are discarded. Legacy delayed
+Cool/Dry timers are also discarded when updating to this behavior. A failed start
+command retains the off deadline because an IR send may have reached the AC even
+if the call reported an error. Expiry failures are logged once without retries.
+Successful sending cannot confirm physical IR reception.
+
+Services: `tasmota_irhvac.start_mode_timer` (`entity_id`, `hvac_mode`, `minutes`)
+and `tasmota_irhvac.cancel_mode_timer` (`entity_id`). The `mode_timer` attribute is
+`null` when idle; otherwise it contains the shutdown mode (`hvac_mode: off`),
+selected `run_mode`, and UTC `ends_at`. These timers do not use vendor-specific
+AC `Sleep` settings.
+
+### Screenshots
+
+Real Home Assistant frontend components with a sample entity and mocked device
+calls; no private dashboard details or real AC operation are captured.
+
+| Turn off in… | Dry for… | Cool for… |
+| --- | --- | --- |
+| ![Off duration modal](images/mode-timers/off-timer.png) | ![Dry duration modal](images/mode-timers/dry-timer.png) | ![Cool duration modal](images/mode-timers/cool-timer.png) |
+
+![Off duration modal on mobile](images/mode-timers/mobile-off-timer.png)
+
+![Active cooling duration inside the card](images/mode-timers/active-timer.png)
+
+### Testing
+
+In a Python environment with Home Assistant installed, run
+`python -m unittest discover -s tests -v`. All device calls, storage, and scheduling
+are mocked. Coverage includes immediate start followed by Off, Off-only timers,
+replacement, cancellation, restart recovery without starting the AC again,
+unavailable devices, storage failures, and a failed start retaining its shutdown.
+
+Browser checks cover tap versus hold, all three duration modals, presets/custom
+input, service errors, cancellation, keyboard access, focus containment,
+Escape/backdrop dismissal, constant card height, and mobile viewport fit.
