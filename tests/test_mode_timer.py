@@ -34,14 +34,15 @@ class ModeTimerTests(IsolatedAsyncioTestCase):
         self.addCleanup(p.stop)
         self.timer = module.ModeTimer(self.entity)
 
-    async def test_expiry_changes_mode_once(self):
+    async def test_run_starts_now_and_turns_off_once(self):
         await self.timer.async_start('dry', 15)
-        self.entity.async_set_hvac_mode.assert_not_awaited()
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('dry')
+        self.entity.async_set_hvac_mode.reset_mock()
         callback, when = self.callbacks[-1]
         self.assertEqual(when, NOW + timedelta(minutes=15))
         await callback(when)
         await callback(when)
-        self.entity.async_set_hvac_mode.assert_awaited_once_with('dry')
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('off')
         self.assertIsNone(self.timer.pending)
         self.store.async_save.assert_awaited_with(None)
 
@@ -57,10 +58,12 @@ class ModeTimerTests(IsolatedAsyncioTestCase):
         await self.timer.async_start('off', 5)
         old_callback, when = self.callbacks[-1]
         await self.timer.async_start('cool', 10)
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('cool')
+        self.entity.async_set_hvac_mode.reset_mock()
         await old_callback(when)
         self.entity.async_set_hvac_mode.assert_not_awaited()
         await self.callbacks[-1][0](when)
-        self.entity.async_set_hvac_mode.assert_awaited_once_with('cool')
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('off')
 
     async def test_unsupported_mode_preserves_timer(self):
         await self.timer.async_start('off', 5)
@@ -71,7 +74,7 @@ class ModeTimerTests(IsolatedAsyncioTestCase):
         self.cancel.assert_not_called()
 
     async def test_future_timer_restored_without_command(self):
-        saved = {'hvac_mode': 'cool', 'ends_at': (NOW + timedelta(hours=1)).isoformat()}
+        saved = {'hvac_mode': 'off', 'run_mode': 'cool', 'ends_at': (NOW + timedelta(hours=1)).isoformat()}
         self.store.async_load.return_value = saved
         await self.timer.async_restore()
         self.assertEqual(self.timer.pending, saved)
@@ -83,6 +86,7 @@ class ModeTimerTests(IsolatedAsyncioTestCase):
             {'hvac_mode': 'off', 'ends_at': NOW.isoformat()},
             {'hvac_mode': 'heat', 'ends_at': (NOW + timedelta(hours=1)).isoformat()},
             {'hvac_mode': 'off', 'ends_at': 'invalid'},
+            {'hvac_mode': 'cool', 'ends_at': (NOW + timedelta(hours=1)).isoformat()},
             {'hvac_mode': 'off', 'ends_at': '2026-01-02T00:00:00'},
         ]:
             self.store.async_load.return_value = saved
@@ -114,3 +118,50 @@ class ModeTimerTests(IsolatedAsyncioTestCase):
         await callback(when)
         self.entity.async_set_hvac_mode.assert_not_awaited()
         self.assertIs(self.timer.pending, saved)
+
+    async def test_off_timer_does_not_change_mode_until_expiry(self):
+        await self.timer.async_start('off', 30)
+        self.entity.async_set_hvac_mode.assert_not_awaited()
+        await self.callbacks[-1][0](NOW)
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('off')
+
+    async def test_cancel_run_keeps_current_mode(self):
+        await self.timer.async_start('cool', 30)
+        callback, when = self.callbacks[-1]
+        await self.timer.async_cancel()
+        await callback(when)
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('cool')
+
+    async def test_unavailable_run_preserves_existing_timer(self):
+        await self.timer.async_start('off', 30)
+        previous = self.timer.pending
+        self.entity.available = False
+        with self.assertRaises(module.HomeAssistantError):
+            await self.timer.async_start('cool', 10)
+        self.assertIs(self.timer.pending, previous)
+        self.entity.async_set_hvac_mode.assert_not_awaited()
+
+    async def test_storage_failure_does_not_start_ac(self):
+        self.store.async_save.side_effect = OSError('disk full')
+        with self.assertRaises(OSError):
+            await self.timer.async_start('cool', 10)
+        self.entity.async_set_hvac_mode.assert_not_awaited()
+        self.assertIsNone(self.timer.pending)
+
+    async def test_start_send_failure_retains_off_deadline(self):
+        self.entity.async_set_hvac_mode.side_effect = module.HomeAssistantError('MQTT down')
+        with self.assertRaisesRegex(module.HomeAssistantError, 'off timer remains scheduled'):
+            await self.timer.async_start('cool', 10)
+        self.assertEqual(self.timer.pending['hvac_mode'], 'off')
+        self.entity.async_set_hvac_mode.side_effect = None
+        self.entity.async_set_hvac_mode.reset_mock()
+        await self.callbacks[-1][0](NOW)
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('off')
+
+    async def test_expiry_storage_failure_still_turns_off(self):
+        await self.timer.async_start('off', 1)
+        self.store.async_save.side_effect = OSError('disk full')
+        with self.assertLogs(module._LOGGER, level='ERROR'):
+            await self.callbacks[-1][0](NOW)
+        self.entity.async_set_hvac_mode.assert_awaited_once_with('off')
+        self.assertIsNone(self.timer.pending)

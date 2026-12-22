@@ -65,20 +65,23 @@ class TasmotaIrhvacCard extends HTMLElement {
       </style>
       <ha-card>
         <div class="thermostat"></div>
-        <div class="modes" role="group" aria-label="HVAC modes. Hold a mode to schedule it."></div>
+        <div class="modes" role="group" aria-label="HVAC modes. Hold a mode to run it for a set duration."></div>
         <button class="status" hidden></button>
         <dialog class="panel" aria-labelledby="timer-heading" aria-describedby="timer-description">
           <div class="heading"><span class="timer-icon"><ha-icon icon="mdi:timer-outline"></ha-icon></span><h3 id="timer-heading" tabindex="-1"></h3><button class="close" aria-label="Close timer">✕</button></div>
           <p class="description" id="timer-description"></p>
           <div class="presets" role="group" aria-label="Timer duration"></div>
           <label class="custom">Custom duration <span class="duration-field"><input aria-label="Timer duration in minutes" type="number" min="1" max="1440" step="1" value="30" required><span>min</span></span></label>
-          <div class="actions"><button class="cancel">Cancel timer</button><button class="primary start">Start timer</button></div>
+          <div class="actions"><button class="cancel">Cancel off timer</button><button class="primary start">Start timer</button></div>
           <p class="error" role="alert" hidden></p>
         </dialog>
       </ha-card>`;
     const $ = s => this.shadowRoot.querySelector(s);
     $('.close').onclick = () => this._close();
-    $('.status').onclick = () => this._open(this._state()?.attributes.mode_timer?.hvac_mode);
+    $('.status').onclick = () => {
+      const timer = this._state()?.attributes.mode_timer;
+      this._open(timer?.run_mode || timer?.hvac_mode);
+    };
     $('.start').onclick = () => this._start();
     $('.cancel').onclick = () => this._service('cancel_mode_timer', {});
     $('.panel').oncancel = e => {e.preventDefault(); this._close();};
@@ -159,7 +162,7 @@ class TasmotaIrhvacCard extends HTMLElement {
     const button = document.createElement('button');
     button.className = 'mode';
     button.dataset.mode = mode;
-    button.setAttribute('aria-label', `${MODES[mode][0]}. Hold, right click, or Shift+Enter for timer.`);
+    button.setAttribute('aria-label', `${MODES[mode][0]}. Hold, right click, or Shift+Enter for a duration timer.`);
     button.title = `${MODES[mode][0]} · Hold for timer`;
     const icon = document.createElement('ha-icon');
     icon.setAttribute('icon', MODES[mode][1]);
@@ -216,10 +219,12 @@ class TasmotaIrhvacCard extends HTMLElement {
   _updatePanel() {
     const $ = s => this.shadowRoot.querySelector(s);
     const label = MODES[this._selected][0];
-    $('#timer-heading').textContent = `${label} timer`;
+    const activity = {cool: "cooling", dry: "drying", heat: "heating"}[this._selected] || label.toLowerCase();
+    $('#timer-heading').textContent = this._selected === 'off' ? 'Turn off in…' : `${label} for…`;
     $('.description').textContent = this._selected === 'off'
-      ? 'Turn off after the selected delay.' : `Switch to ${label.toLowerCase()} after the selected delay.`;
-    const service = this._hass.services?.tasmota_irhvac?.schedule_mode;
+      ? 'Keep the current mode, then turn off.' : `Start ${activity} now, then turn off automatically.`;
+    $('.start').textContent = this._selected === 'off' ? 'Set off timer' : `Start ${activity}`;
+    const service = this._hass.services?.tasmota_irhvac?.start_mode_timer;
     const available = this._state() && !['unavailable', 'unknown'].includes(this._state().state);
     $('.start').disabled = this._busy || !service || !available;
     $('.cancel').hidden = !this._state()?.attributes.mode_timer;
@@ -239,14 +244,16 @@ class TasmotaIrhvacCard extends HTMLElement {
     status.hidden = !timer;
     if (timer) {
       const remaining = Math.max(0, Math.ceil((Date.parse(timer.ends_at)-Date.now()) / 60000));
-      status.textContent = `${MODES[timer.hvac_mode]?.[0] || timer.hvac_mode} in ${remaining} min · Timer`;
+      status.textContent = timer.run_mode && timer.run_mode !== 'off'
+        ? `${MODES[timer.run_mode]?.[0] || timer.run_mode} · off in ${remaining} min`
+        : `Off in ${remaining} min · Timer`;
     }
   }
 
   async _start() {
     const input = this.shadowRoot.querySelector('input');
     if (!input.reportValidity()) return;
-    await this._service('schedule_mode', {hvac_mode: this._selected, minutes: Number(input.value)});
+    await this._service('start_mode_timer', {hvac_mode: this._selected, minutes: Number(input.value)});
   }
 
   async _service(service, data) {

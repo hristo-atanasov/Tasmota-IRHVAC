@@ -256,9 +256,9 @@ set_swingh:
             - SendStore
 
 # Timers run in Home Assistant, independently of the dashboard browser.
-schedule_mode:
-  name: Schedule HVAC mode
-  description: Switch to a mode after a delay. Replaces the entity's pending timer.
+start_mode_timer:
+  name: Start HVAC mode timer
+  description: Start the selected mode now and switch off after the duration. Off only schedules shutdown. Replaces the pending timer.
   target:
     entity:
       integration: tasmota_irhvac

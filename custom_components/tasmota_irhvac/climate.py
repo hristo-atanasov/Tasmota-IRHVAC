@@ -365,8 +365,8 @@ SERVICE_SCHEMA_SET_SWINGH = IRHVAC_SERVICE_SCHEMA.extend(
 )
 
 SERVICE_TO_METHOD = {
-    "schedule_mode": {
-        "method": "async_schedule_mode",
+    "start_mode_timer": {
+        "method": "async_start_mode_timer",
         "schema": IRHVAC_SERVICE_SCHEMA.extend({
             vol.Required("hvac_mode"): vol.In([mode.value for mode in HVACMode]),
             vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
@@ -712,8 +712,8 @@ class TasmotaIrhvac(RestoreEntity, ClimateEntity):
         self._mode_timer = ModeTimer(self)
         await self._mode_timer.async_restore()
 
-    async def async_schedule_mode(self, hvac_mode, minutes):
-        """Schedule a future mode change without changing mode immediately."""
+    async def async_start_mode_timer(self, hvac_mode, minutes):
+        """Run the selected mode for a duration, then switch off."""
         await self._mode_timer.async_start(hvac_mode, minutes)
 
     async def async_cancel_mode_timer(self):

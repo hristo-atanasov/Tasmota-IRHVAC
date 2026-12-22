@@ -187,22 +187,23 @@ switch:
             sleep: '0'
 ```
 
-## Mode timers
+## Duration timers
 
-Schedule a future mode change with a delay of 1–1440 whole minutes. The mode must
-be supported by the target Tasmota-IRHVAC entity. Starting another timer replaces
-the pending one. The AC keeps its current mode until the deadline.
+Start a supported HVAC mode now and turn off after 1–1440 whole minutes. Passing
+`off` only sets a shutdown deadline and leaves the current mode unchanged.
+Starting another timer replaces the existing one. No delayed-start action is used.
 
 ```yaml
-action: tasmota_irhvac.schedule_mode
+action: tasmota_irhvac.start_mode_timer
 target:
   entity_id: climate.living_room_ac
 data:
-  hvac_mode: "off"
+  hvac_mode: cool
   minutes: 30
 ```
 
-Cancel without changing the current HVAC mode:
+For shutdown only, use `hvac_mode: "off"`. Cancel automatic shutdown without
+changing the current mode:
 
 ```yaml
 action: tasmota_irhvac.cancel_mode_timer
@@ -210,6 +211,6 @@ target:
   entity_id: climate.living_room_ac
 ```
 
-Future deadlines survive Home Assistant restarts; missed deadlines are discarded.
-Failed commands are logged without retries. The optional bundled Lovelace card
-exposes these services by holding a mode icon. See the README for installation.
+Future off deadlines survive restarts without restarting the selected mode.
+Missed deadlines are discarded. A failed initial send keeps the off deadline;
+expiry failures are logged without retries. See the README for the duration modal.
